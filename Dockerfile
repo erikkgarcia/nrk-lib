@@ -18,7 +18,7 @@ RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin n
  && mkdir -p /config && chown 1000:1000 /config
 
 WORKDIR /app
-COPY app.py index.html /app/
+COPY app.py index.html icon.svg apple-touch-icon.png /app/
 
 ENV PYTHONUNBUFFERED=1 PORT=8097 CONFIG_DIR=/config
 USER 1000:1000

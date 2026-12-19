@@ -66,6 +66,9 @@ QUALITIES = {
 AVAILABLE = {"available", "expires"}  # NRK availability.status values that can be downloaded
 ARCHIVE_NAME = ".nrk-downloaded.txt"
 TMP_NAME = ".nrk-lib-tmp"  # hidden, so media servers ignore half-finished files
+ICONS = {"/icon.svg": ("icon.svg", "image/svg+xml"),
+         "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+         "/favicon.ico": ("apple-touch-icon.png", "image/png")}
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}$")
 PRF_RE = re.compile(r"^[A-Za-z0-9]{6,40}$")
 SEASON_RE = re.compile(r"^[A-Za-z0-9-]{1,40}$")
@@ -652,12 +655,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", cache="no-store"):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype + ("; charset=utf-8" if "json" in ctype or "html" in ctype else ""))
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -712,6 +715,10 @@ class Handler(BaseHTTPRequestHandler):
         qs = urllib.parse.parse_qs(u.query)
         if u.path == "/api/health":
             return self.send(200, {"ok": True})
+        if u.path in ICONS:  # icons are public, so the browser can show them before the password
+            name, ctype = ICONS[u.path]
+            with open(os.path.join(HERE, name), "rb") as f:
+                return self.send(200, f.read(), ctype, "public, max-age=86400")
         if not self.authorized():
             return
         try:
