@@ -1,0 +1,35 @@
+# nrk-lib — copy this file to docker-compose.yml, change the folders on the
+# LEFT side of each ":" to your own, then run:  docker compose up -d
+# Open http://<your-server>:8097 in a browser.
+services:
+  nrk-lib:
+    image: ghcr.io/erikkgarcia/nrk-lib:latest
+    container_name: nrk-lib
+    # Files are saved as this user:group. 1000:1000 is the first user on most
+    # Linux systems (check yours with the command `id`).
+    user: "1000:1000"
+    ports:
+      - "8097:8097"
+    environment:
+      - TZ=Europe/Oslo
+      - FOLLOW_CHECK_HOUR=7            # when followed shows are checked each day
+      # - PASSWORD=change-me           # optional: ask for a password in the browser
+      # Names shown on the buttons (optional):
+      # - SHOWS_NAME=Serier
+      # - KIDS_SHOWS_NAME=Barn – Serier
+      # Phone alerts via the ntfy app (optional). Pick a long, hard-to-guess topic:
+      # - NTFY_URL=https://ntfy.sh/nrk-lib-REPLACE-WITH-RANDOM-WORDS
+      # - PUBLIC_URL=http://192.168.1.10:8097   # shown in alerts
+      # Jellyfin (optional): scans the new folder right away. API key from
+      # Jellyfin Dashboard → API Keys.
+      # - JELLYFIN_URL=http://192.168.1.10:8096
+      # - JELLYFIN_API_KEY=your-key
+    volumes:
+      - ./config:/config                       # nrk-lib's own settings and list of followed shows
+      # Your library folders. Remove the lines you don't want;
+      # only the mounted ones appear in nrk-lib.
+      - /path/to/tv-shows:/shows
+      - /path/to/kids-tv-shows:/kids-shows
+      - /path/to/movies:/movies
+      - /path/to/kids-movies:/kids-movies
+    restart: unless-stopped

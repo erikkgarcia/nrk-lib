@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nrk-lib · NRK downloader</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #667085; --line: #e3e6eb;
+    --accent: #0b5cad; --accent-soft: #e6f0fa; --ok: #1a7f37; --warn: #9a6700; --bad: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e7e9ee; --muted: #9aa3b2; --line: #2e333c;
+            --accent: #6aa9f0; --accent-soft: #1f2f44; --ok: #4ac26b; --warn: #d4a72c; --bad: #f07171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 18px 20px 6px; max-width: 1000px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  main { max-width: 1000px; margin: 0 auto; padding: 0 20px 40px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-top: 16px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  input[type=text], select { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 200px; }
+  .muted { color: var(--muted); }
+  .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .result { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; background: var(--bg); text-align: left; padding: 0; }
+  .result img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: var(--line); }
+  .result div { padding: 8px 10px; font-weight: 600; }
+  .show-head { display: flex; gap: 16px; }
+  .show-head img { width: 120px; border-radius: 8px; align-self: flex-start; }
+  .show-head h2 { font-size: 20px; margin-bottom: 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+  ul.eps { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+  .b-done { background: #e3f4e8; color: var(--ok); } .b-failed { background: #fde8e8; color: var(--bad); }
+  .b-partial, .b-cancelled { background: #fff4d6; color: var(--warn); }
+  @media (prefers-color-scheme: dark) { button.primary { color: #0b1a2b; } .b-done { background: #183322; } .b-failed { background: #3a1d1d; } .b-partial, .b-cancelled { background: #3a3018; } }
+  .job { border-top: 1px solid var(--line); padding: 10px 0; }
+  .job:first-child { border-top: 0; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 6px 0; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 12px; max-height: 260px; overflow: auto; white-space: pre-wrap; margin: 6px 0 0; }
+  .msg { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft); }
+  .msg.err { background: #fde8e8; color: var(--bad); }
+  .hide { display: none; }
+  label.check { display: inline-flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  label.check input { margin-top: 3px; }
+  a { color: var(--accent); }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  /* list rows (seasons, followed shows): stack nicely on any width */
+  .list { margin-top: 10px; }
+  .item { border-top: 1px solid var(--line); padding: 10px 0; }
+  .item:first-child { border-top: 0; }
+  .item-main { display: flex; gap: 10px; align-items: flex-start; }
+  .item-main > div { flex: 1; min-width: 0; }
+  .stats { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .stats b { color: var(--text); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .item details { margin: 4px 0 0 28px; }
+  .item .actions { margin-top: 8px; }
+  .opts { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; }
+  .opts label { display: flex; gap: 8px; align-items: center; }
+  @media (max-width: 600px) {
+    header { padding: 14px 12px 4px; }
+    header h1 { font-size: 20px; }
+    main { padding: 0 10px 30px; }
+    section { padding: 14px 12px; margin-top: 12px; border-radius: 10px; }
+    input[type=text], select { font-size: 16px; }   /* stops iPhone from zooming in */
+    #searchForm input { flex-basis: 100%; }
+    #searchForm button { width: 100%; }
+    .results { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .show-head { gap: 12px; }
+    .show-head img { width: 76px; }
+    .show-head .grow { min-width: 0; }
+    .show-head h2 { font-size: 18px; }
+    .seg { display: flex; width: 100%; }
+    .seg button { flex: 1; padding: 10px 6px; }
+    .opts { width: 100%; }
+    #dlBtn { width: 100%; padding: 12px; }
+    .job .grow { min-width: 0; flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>NRK downloader</h1>
+  <p>Find a series, film or special on NRK TV, pick the library, and it lands in your media library.</p>
+</header>
+<main>
+  <section>
+    <form id="searchForm" class="row">
+      <input type="text" id="q" class="grow" placeholder="Search NRK (series, films, specials) or paste a tv.nrk.no link" autofocus>
+      <button class="primary">Search</button>
+    </form>
+    <div id="searchMsg"></div>
+    <div id="results" class="results"></div>
+  </section>
+
+  <section id="show" class="hide"></section>
+
+  <section>
+    <div class="row"><h2 class="grow" style="margin:0">Downloads</h2>
+      <button class="small" id="clearJobs">Clear finished</button></div>
+    <div id="jobs" style="margin-top:10px"></div>
+  </section>
+
+  <section>
+    <div class="row"><h2 class="grow" style="margin:0">Followed shows</h2>
+      <button class="small" id="checkAll">Check all now</button></div>
+    <p class="muted" id="followNote" style="margin:6px 0 0"></p>
+    <div id="follows"></div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let meta = {libraries: {}, qualities: []};
+let show = null, chosenLib = null, chosenQuality = "best";
+const openLogs = new Set();
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({error: "Bad answer from server"}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+function when(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), t = new Date(), y = new Date(Date.now() - 864e5);
+  const hm = d.toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+  if (d.toDateString() === t.toDateString()) return "today " + hm;
+  if (d.toDateString() === y.toDateString()) return "yesterday " + hm;
+  return d.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + " " + hm;
+}
+function msg(el, text, err) { el.innerHTML = text ? `<div class="msg ${err ? "err" : ""}">${esc(text)}</div>` : ""; }
+
+$("#searchForm").onsubmit = async e => {
+  e.preventDefault();
+  const q = $("#q").value.trim(); if (!q) return;
+  msg($("#searchMsg"), "Searching…"); $("#results").innerHTML = "";
+  try {
+    const d = await api("/api/search?q=" + encodeURIComponent(q));
+    if (d.link) { msg($("#searchMsg"), ""); return d.link.kind === "program" ? openProgram(d.link.slug) : openShow(d.link.slug); }
+    msg($("#searchMsg"), d.results.length ? "" : "No series found.");
+    $("#results").innerHTML = d.results.map(r =>
+      `<button class="result" data-slug="${esc(r.slug)}" data-kind="${r.kind}">${r.image ? `<img src="${esc(r.image)}" alt="" loading="lazy">` : "<img alt=''>"}<div>${esc(r.title)}
+        <span class="stats">${r.kind === "program" ? "Film / special" : "Series"}</span></div></button>`).join("");
+    document.querySelectorAll(".result").forEach(b => b.onclick = () =>
+      b.dataset.kind === "program" ? openProgram(b.dataset.slug) : openShow(b.dataset.slug));
+  } catch (err) { msg($("#searchMsg"), err.message, true); }
+};
+
+async function openShow(slug, lib) {
+  const box = $("#show"); box.classList.remove("hide");
+  box.innerHTML = `<p class="muted">Loading ${esc(slug)}…</p>`;
+  box.scrollIntoView({behavior: "smooth", block: "start"});
+  try {
+    show = await api(`/api/series/${encodeURIComponent(slug)}` + (lib ? `?library=${lib}` : ""));
+    chosenLib = show.library;
+    if (show.following) chosenQuality = show.following.quality;
+    renderShow();
+  } catch (err) { box.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+}
+
+function renderShow() {
+  const s = show, box = $("#show");
+  const libs = Object.entries(meta.libraries).filter(([k]) => meta.library_kinds[k] === "series").map(([k, name]) =>
+    `<button type="button" data-lib="${k}" class="${k === chosenLib ? "on" : ""}">${esc(name)}</button>`).join("");
+  const where = s.in_libraries.length
+    ? `Already in: <b>${s.in_libraries.map(k => esc(meta.libraries[k])).join(", ")}</b>`
+    : "Not in any library yet.";
+  let body = "";
+  if (!s.supported) {
+    body = `<div class="msg err">This is a ${esc(s.type)} series (episodes by date, not seasons). Not supported yet.</div>`;
+  } else {
+    const rows = s.seasons.map(se => `<div class="item">
+      <label class="item-main"><input type="checkbox" class="sea" value="${esc(se.id)}" ${se.todo.length ? "checked" : "disabled"}>
+        <div><b>${esc(se.title)}</b>
+        <span class="stats">${se.todo.length ? `<b>${se.todo.length} new</b> · ` : "nothing new · "}${se.downloaded} downloaded ·
+          ${se.available} on NRK now${se.coming ? ` · ${se.coming} coming` : ""} · ${se.total} in total</span></div></label>
+      <details><summary>Episodes</summary><ul class="eps">${se.episodes.map(e =>
+        `<li>${esc(e.title)} <span class="muted">· ${e.downloaded ? "✓ downloaded" : esc(e.label || e.status)}</span></li>`).join("")}</ul></details></div>`).join("");
+    body = `<div class="list">${rows}</div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="dlBtn"></button>
+        <label class="check"><input type="checkbox" id="followBox" ${s.following ? "checked" : ""}> Follow: every day, download all episodes of this show that are on NRK and not in the library yet</label>
+      </div><div id="showMsg"></div>`;
+  }
+  box.innerHTML = `<div class="show-head">${s.poster ? `<img src="${esc(s.poster)}" alt="">` : ""}
+    <div class="grow"><h2>${esc(s.title)}</h2><p class="muted" style="margin:0 0 10px">${esc(s.description || "")}</p>
+      <p style="margin:0 0 10px">${where} <span class="muted">Folder: ${esc(s.folder)}</span></p>
+    </div></div>
+    <div class="opts" style="margin-top:12px"><span>Save to:</span><span class="seg" id="libSeg">${libs}</span>
+      <label>Quality: <select id="qual">${meta.qualities.map(q => `<option ${q === chosenQuality ? "selected" : ""}>${q}</option>`).join("")}</select></label>
+      <a href="https://tv.nrk.no/serie/${esc(s.slug)}" target="_blank" rel="noopener">Open on NRK ↗</a></div>
+    ${body}`;
+  box.querySelectorAll("#libSeg button").forEach(b => b.onclick = () => openShow(s.slug, b.dataset.lib));
+  $("#qual").onchange = e => chosenQuality = e.target.value;
+  if (!s.supported) return;
+  const count = () => {
+    const ids = [...box.querySelectorAll(".sea:checked")].map(c => c.value);
+    const n = s.seasons.filter(x => ids.includes(x.id)).reduce((a, x) => a + x.todo.length, 0);
+    $("#dlBtn").textContent = n ? `Download ${n} episode${n > 1 ? "s" : ""}` : "Nothing new to download";
+    $("#dlBtn").disabled = !n; return ids;
+  };
+  box.querySelectorAll(".sea").forEach(c => c.onchange = count); count();
+  $("#dlBtn").onclick = async () => {
+    try {
+      const d = await api("/api/download", {slug: s.slug, library: chosenLib, quality: chosenQuality,
+        seasons: count(), follow: $("#followBox").checked});
+      msg($("#showMsg"), d.message || `Queued ${d.job.total} episode(s). Progress is below.`);
+      refresh();
+    } catch (err) { msg($("#showMsg"), err.message, true); }
+  };
+  $("#followBox").onchange = async e => {
+    try {
+      await api("/api/follow", {slug: s.slug, library: chosenLib, quality: chosenQuality, follow: e.target.checked});
+      msg($("#showMsg"), e.target.checked ? `Following: new episodes go to ${meta.libraries[chosenLib]} every day at ${meta.follow_hour}:00.` : "Stopped following.");
+      refresh();
+    } catch (err) { msg($("#showMsg"), err.message, true); }
+  };
+}
+
+async function openProgram(id, lib) {
+  const box = $("#show"); box.classList.remove("hide");
+  box.innerHTML = `<p class="muted">Loading…</p>`;
+  box.scrollIntoView({behavior: "smooth", block: "start"});
+  try {
+    const p = await api(`/api/program/${encodeURIComponent(id)}` + (lib ? `?library=${lib}` : ""));
+    renderProgram(p);
+  } catch (err) { box.innerHTML = `<div class="msg err">${esc(err.message)}</div>`; }
+}
+
+function renderProgram(p) {
+  const box = $("#show");
+  const libs = Object.entries(meta.libraries).filter(([k]) => meta.library_kinds[k] === "program").map(([k, name]) =>
+    `<button type="button" data-lib="${k}" class="${k === p.library ? "on" : ""}">${esc(name)}</button>`).join("");
+  const have = p.in_libraries.includes(p.library);
+  const facts = [p.year, p.duration, p.rating, p.category].filter(Boolean).map(esc).join(" · ");
+  const avail = p.available ? `On NRK${p.available_to ? " until " + esc(p.available_to) : ""}`
+                            : `<span style="color:var(--bad)">Not on NRK right now${p.label ? " (" + esc(p.label) + ")" : ""}</span>`;
+  box.innerHTML = `<div class="show-head">${p.poster ? `<img src="${esc(p.poster)}" alt="">` : ""}
+    <div class="grow"><span class="badge">Film / special</span><h2 style="margin-top:6px">${esc(p.title)}</h2>
+      <p class="muted" style="margin:0 0 8px">${facts}</p>
+      <p class="muted" style="margin:0 0 10px">${esc(p.description || "")}</p>
+      <p style="margin:0">${avail}. ${p.in_libraries.length ? `Already in: <b>${p.in_libraries.map(k => esc(meta.libraries[k])).join(", ")}</b>` : ""}
+        <span class="muted">Folder: ${esc(p.folder)}</span></p></div></div>
+    <div class="opts" style="margin-top:12px"><span>Save to:</span><span class="seg" id="libSeg">${libs}</span>
+      <label>Quality: <select id="qual">${meta.qualities.map(q => `<option ${q === chosenQuality ? "selected" : ""}>${q}</option>`).join("")}</select></label>
+      <a href="https://tv.nrk.no/program/${esc(p.id)}" target="_blank" rel="noopener">Open on NRK ↗</a></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="dlBtn" ${p.available && !have ? "" : "disabled"}>
+      ${have ? "Already downloaded" : p.available ? "Download" : "Not available"}</button></div><div id="showMsg"></div>`;
+  box.querySelectorAll("#libSeg button").forEach(b => b.onclick = () => openProgram(p.id, b.dataset.lib));
+  $("#qual").onchange = e => chosenQuality = e.target.value;
+  $("#dlBtn").onclick = async () => {
+    try {
+      const d = await api("/api/download", {program: p.id, library: p.library, quality: chosenQuality});
+      msg($("#showMsg"), d.message || "Queued. Progress is below.");
+      $("#dlBtn").disabled = true; refresh();
+    } catch (err) { msg($("#showMsg"), err.message, true); }
+  };
+}
+
+const statusText = {queued: "waiting", running: "downloading", done: "done", failed: "failed", partial: "partly done", cancelled: "cancelled"};
+function renderJobs(jobs) {
+  if (!jobs.length) return $("#jobs").innerHTML = `<p class="muted">Nothing yet.</p>`;
+  $("#jobs").innerHTML = jobs.map(j => {
+    const pct = j.total ? Math.round(100 * (j.ok + j.failed) / j.total) : 0;
+    const active = j.status === "queued" || j.status === "running";
+    return `<div class="job"><div class="row">
+      <div class="grow"><b>${esc(j.title)}</b> <span class="badge b-${j.status}">${statusText[j.status] || j.status}</span>
+        ${j.source === "follow" ? `<span class="badge">follow</span>` : ""}
+        <div class="muted" style="font-size:13px">${esc(meta.libraries[j.library] || j.library)} · ${esc(j.quality)} ·
+          ${j.ok}/${j.total} done${j.failed ? `, <span style="color:var(--bad)">${j.failed} failed</span>` : ""}
+          ${j.status === "running" ? ` · episode ${j.index}: ${esc(j.progress)}` : ""}
+          · ${esc(when(j.finished || j.started || j.created))}</div></div>
+      ${active ? `<button class="small" data-cancel="${j.id}">Cancel</button>` : ""}
+      <button class="small" data-log="${j.id}">${openLogs.has(j.id) ? "Hide log" : "Log"}</button></div>
+      ${active || pct < 100 ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}
+      ${openLogs.has(j.id) ? `<pre id="log-${j.id}">${esc(j.log.join("\n"))}</pre>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => {
+    if (confirm("Cancel this download?")) { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {}); refresh(); }
+  });
+  document.querySelectorAll("[data-log]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.log;
+    openLogs.has(id) ? openLogs.delete(id) : openLogs.add(id);
+    refresh();
+  });
+  openLogs.forEach(async id => {
+    const el = document.getElementById("log-" + id); if (!el) return;
+    const d = await api(`/api/jobs/${id}/log`).catch(() => null);
+    if (d) { const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+      el.textContent = d.log.join("\n"); if (atEnd) el.scrollTop = el.scrollHeight; }
+  });
+}
+
+function renderFollows(d) {
+  const f = Object.entries(d.follows);
+  $("#followNote").textContent = `Checked every day at ${d.follow_hour}:00` +
+    (d.last_follow_check ? ` (last: ${when(d.last_follow_check)})` : "") +
+    ". NRK episodes come and go, so following catches new ones before they expire.";
+  $("#follows").innerHTML = !f.length ? `<p class="muted">No followed shows. Tick "Follow" on a show.</p>` :
+    `<div class="list">${f.map(([slug, x]) => `<div class="item"><div class="row">
+      <div class="grow"><a href="#" data-open="${esc(slug)}"><b>${esc(x.title)}</b></a>
+        <span class="stats">${esc(d.libraries[x.library])} · ${esc(x.quality)} ·
+          ${x.last_check ? "checked " + esc(when(x.last_check)) : "not checked yet"}${x.last_result ? " · " + esc(x.last_result) : ""}</span></div>
+      <div class="actions"><button class="small" data-check="${esc(slug)}">Check now</button>
+        <button class="small" data-unfollow="${esc(slug)}">Unfollow</button></div></div></div>`).join("")}</div>`;
+  document.querySelectorAll("[data-open]").forEach(a => a.onclick = e => { e.preventDefault(); openShow(a.dataset.open); });
+  document.querySelectorAll("[data-check]").forEach(b => b.onclick = async () => {
+    b.disabled = true; await api("/api/follows/check", {slug: b.dataset.check}).catch(e => alert(e.message)); refresh(); });
+  document.querySelectorAll("[data-unfollow]").forEach(b => b.onclick = async () => {
+    if (!confirm("Stop following this show? Downloaded episodes stay.")) return;
+    await api("/api/follow", {slug: b.dataset.unfollow, follow: false}); refresh(); });
+}
+
+$("#checkAll").onclick = async e => { e.target.disabled = true;
+  try { const d = await api("/api/follows/check", {}); alert(d.queued ? `${d.queued} new episode(s) queued.` : "Nothing new."); }
+  catch (err) { alert(err.message); } e.target.disabled = false; refresh(); };
+$("#clearJobs").onclick = async () => { await api("/api/jobs/clear", {}); refresh(); };
+
+let lastSig = "", lastFollowSig = "";
+async function refresh() {
+  try {
+    const d = await api("/api/status");
+    meta = d;
+    const sig = JSON.stringify([d.jobs.map(j => [j.id, j.status, j.ok, j.failed, j.progress, j.index]), [...openLogs]]);
+    if (sig !== lastSig) { lastSig = sig; renderJobs(d.jobs); }
+    const fsig = JSON.stringify([d.follows, d.last_follow_check]);
+    if (fsig !== lastFollowSig) { lastFollowSig = fsig; renderFollows(d); }
+  } catch (e) { /* server restarting */ }
+}
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>
