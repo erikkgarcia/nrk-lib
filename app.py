@@ -41,6 +41,18 @@ NTFY_CONF = env("NTFY_CONF")  # alternative: a file with NTFY_URL=... and NTFY_T
 PUBLIC_URL = env("PUBLIC_URL")  # address shown in alerts, e.g. http://192.168.1.10:8097
 PASSWORD = env("PASSWORD")  # optional; asks for it in the browser (any user name)
 HERE = os.path.dirname(os.path.abspath(__file__))
+VERSION = env("NRKLIB_VERSION", "dev")
+
+
+def ytdlp_version():
+    try:
+        with open("/etc/yt-dlp-version") as f:
+            return f.read().strip()
+    except OSError:
+        return "?"
+
+
+YTDLP_VERSION = ytdlp_version()
 
 # Library folders inside the container. A library is only offered when its folder
 # exists (is mounted), so nothing is ever written into the container itself.
@@ -757,7 +769,8 @@ class Handler(BaseHTTPRequestHandler):
                     "last_follow_check": state.get("last_follow_check"),
                     "libraries": {k: v["name"] for k, v in LIBRARIES.items()},
                     "library_kinds": {k: v["kind"] for k, v in LIBRARIES.items()},
-                    "qualities": list(QUALITIES), "jellyfin": bool(JELLYFIN_KEY)})
+                    "qualities": list(QUALITIES), "jellyfin": bool(JELLYFIN_KEY),
+                    "version": VERSION, "ytdlp": YTDLP_VERSION})
             return self.send(404, {"error": "not found"})
         except urllib.error.HTTPError as e:
             return self.send(502 if e.code != 404 else 404,
@@ -871,7 +884,7 @@ if __name__ == "__main__":
     if not LIBRARIES:
         log("WARNING: no library folder found. Mount at least one of /shows, /kids-shows, /movies, /kids-movies "
             "(or set SHOWS_DIR etc.); see README.md")
-    log(f"nrk-lib listening on :{PORT}; libraries: "
+    log(f"nrk-lib {VERSION} (yt-dlp {YTDLP_VERSION}) listening on :{PORT}; libraries: "
         + (", ".join(f"{v['name']} = {v['path']}" for v in LIBRARIES.values()) or "none")
         + f"; password {'ON' if PASSWORD else 'off'}; Jellyfin {'on' if JELLYFIN_KEY else 'off'}; "
         + f"alerts {'on' if (NTFY_URL or NTFY_CONF) else 'off'}")

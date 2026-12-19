@@ -1,11 +1,19 @@
-# Builds the Docker image (normal PCs + Raspberry Pi) and publishes it to
-# ghcr.io/<owner>/nrk-lib. Runs on every change to main, every Monday (to pick
-# up the newest yt-dlp), and by hand from the Actions tab.
+# Tests and publishes the Docker image (normal PCs + Raspberry Pi) to
+# ghcr.io/<owner>/nrk-lib. Nothing is published unless tests/smoke.sh passes.
+#
+# Image tags:
+#   latest, 1, 1.2  newest release; rebuilt every Monday with the newest yt-dlp
+#   1.2.0           exactly that release, never rebuilt
+#   edge            newest code on main (may be unfinished)
+#
+# Release: add a section to CHANGELOG.md, then push a tag like v1.2.0.
 name: Build image
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+  pull_request:
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -14,19 +22,98 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-build
+  group: build-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
 jobs:
-  build:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.plan.outputs.ref }}
+      version: ${{ steps.plan.outputs.version }}
+      tags: ${{ steps.plan.outputs.tags }}
+      publish: ${{ steps.plan.outputs.publish }}
+      release: ${{ steps.plan.outputs.release }}
+      fresh: ${{ steps.plan.outputs.fresh }}
+    steps:
+      # Actions are pinned to exact commits (tag in the comment) for safety.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          newest="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)"
+          short="${SHA:0:7}"
+          ref="$SHA"; version="edge-$short"; tags=""; publish=false; release=false; fresh=false
+
+          if [ "$EVENT" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
+            if ! [[ "$REF_NAME" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+              echo "::error::Release tags must look like v1.2.3 (got $REF_NAME)"; exit 1
+            fi
+            maj="${BASH_REMATCH[1]}"; min="${BASH_REMATCH[2]}"; version="${REF_NAME#v}"
+            ref="$REF_NAME"; publish=true; release=true; fresh=true
+            tags="$IMAGE:$version,$IMAGE:$maj.$min"
+            if [ "$REF_NAME" = "$newest" ]; then tags="$tags,$IMAGE:$maj,$IMAGE:latest"; fi
+          elif [ "$EVENT" = "push" ]; then
+            publish=true; tags="$IMAGE:edge"
+          elif [ "$EVENT" = "schedule" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            publish=true; fresh=true
+            if [ -n "$newest" ]; then
+              [[ "$newest" =~ ^v([0-9]+)\.([0-9]+)\. ]]
+              ref="$newest"; version="${newest#v}"
+              tags="$IMAGE:${BASH_REMATCH[1]}.${BASH_REMATCH[2]},$IMAGE:${BASH_REMATCH[1]},$IMAGE:latest"
+            else
+              tags="$IMAGE:edge"
+            fi
+          fi
+          {
+            echo "ref=$ref"; echo "version=$version"; echo "tags=$tags"
+            echo "publish=$publish"; echo "release=$release"; echo "fresh=$fresh"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $ref as version $version; publish=$publish; tags: ${tags:-none}"
+
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+
+      - name: Check Python syntax
+        run: python3 -m py_compile app.py
+
+      - name: Build test image
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: docker build --pull --build-arg "VERSION=$VERSION" -t nrk-lib:test .
+
+      - name: Smoke test
+        run: tests/smoke.sh nrk-lib:test
+
+  publish:
+    needs: [plan, test]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      # Actions are pinned to exact commits (tag in the comment) for safety.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -42,11 +129,9 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value={{date 'YYYY-MM-DD'}}
-            type=sha,prefix=sha-
+          images: ${{ env.IMAGE }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -54,6 +139,39 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           pull: true
-          no-cache: ${{ github.event_name == 'schedule' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          no-cache: ${{ needs.plan.outputs.fresh == 'true' }}
+          build-args: VERSION=${{ needs.plan.outputs.version }}
+          tags: ${{ needs.plan.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    needs: [plan, publish]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          persist-credentials: false
+
+      - name: Create GitHub Release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.ref }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[?" v "\\]?([ ]|$)" {on=1; next}
+            on && /^## / {exit}
+            on {print}' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"; exit 1
+          fi
+          {
+            echo
+            echo "**Docker image:** \`ghcr.io/${GITHUB_REPOSITORY}:$VERSION\`"
+          } >> notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "nrk-lib $VERSION" --notes-file notes.md --verify-tag

@@ -43,8 +43,22 @@ If your media server doesn't show it after a while, run a library scan there.
 docker compose pull && docker compose up -d
 ```
 
-A new image is published every week with the newest yt-dlp. If downloads suddenly
-fail, NRK has probably changed something: update, and it is usually fixed.
+The version you're running is shown at the bottom of the page. See
+[CHANGELOG.md](CHANGELOG.md) or [Releases](../../releases) for what changed.
+
+### Versions: which image tag to use
+
+| Tag in `image:` | What you get |
+|---|---|
+| `ghcr.io/erikkgarcia/nrk-lib:latest` | Newest version. Recommended. |
+| `…:1` | Newest 1.x version: new features and fixes, but never a change that needs you to edit your setup (that would be 2.0). |
+| `…:1.0` | Stays on version 1.0, still with the weekly yt-dlp update. Good if you want to stay on a version you know works. |
+| `…:1.0.0` | Exactly that build, never changed. yt-dlp can get old, so NRK downloads may stop working after a while. |
+| `…:edge` | Newest unfinished code. For testing only. |
+
+`latest`, `1` and `1.0` are rebuilt every Monday with the newest yt-dlp, so they
+keep working when NRK changes something. If an update misbehaves, go back by
+setting the previous version (e.g. `:1.0`) and running the update command again.
 To update automatically you can use [Watchtower](https://containrrr.dev/watchtower/).
 
 ## Settings

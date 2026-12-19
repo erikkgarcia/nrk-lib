@@ -20,7 +20,9 @@ RUN useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin n
 WORKDIR /app
 COPY app.py index.html icon.svg apple-touch-icon.png /app/
 
-ENV PYTHONUNBUFFERED=1 PORT=8097 CONFIG_DIR=/config
+# Set by the GitHub build (e.g. 1.2.0); shown at the bottom of the page.
+ARG VERSION=dev
+ENV PYTHONUNBUFFERED=1 PORT=8097 CONFIG_DIR=/config NRKLIB_VERSION=$VERSION
 USER 1000:1000
 EXPOSE 8097
 VOLUME /config

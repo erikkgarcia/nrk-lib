@@ -127,6 +127,7 @@
     <div id="follows"></div>
   </section>
 </main>
+<footer id="version" class="muted" style="max-width:1000px;margin:0 auto;padding:4px 20px 24px;font-size:12px"></footer>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -314,6 +315,7 @@ function renderJobs(jobs) {
 }
 
 function renderFollows(d) {
+  $("#version").innerHTML = `<a href="https://github.com/erikkgarcia/nrk-lib/releases" target="_blank" rel="noopener">nrk-lib ${esc(d.version)}</a> · yt-dlp ${esc(d.ytdlp)}`;
   const f = Object.entries(d.follows);
   $("#followNote").textContent = `Checked every day at ${d.follow_hour}:00` +
     (d.last_follow_check ? ` (last: ${when(d.last_follow_check)})` : "") +
