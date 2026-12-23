@@ -24,10 +24,18 @@ You need a computer with [Docker](https://docs.docker.com/engine/install/) that 
 (a home server, NAS, Raspberry Pi 4/5 or a normal PC). The image works on both normal
 PCs (x86-64) and Raspberry Pis (ARM64).
 
-1. Make a folder, e.g. `nrk-lib`, and save
-   [`docker-compose.example.yml`](docker-compose.example.yml) in it as `docker-compose.yml`.
+1. Make a folder with an empty `config` folder inside, and save
+   [`docker-compose.example.yml`](docker-compose.example.yml) in it as `docker-compose.yml`:
+   ```sh
+   mkdir -p nrk-lib/config && cd nrk-lib
+   curl -o docker-compose.yml https://raw.githubusercontent.com/erikkgarcia/nrk-lib/main/docker-compose.example.yml
+   ```
+   Create `config` yourself: otherwise Docker may make it owned by root, and nrk-lib
+   can't save its settings.
 2. Edit the `volumes:` lines: on the **left** side of each `:`, put your own library
    folders. Delete the lines you don't need (only mounted folders appear on the page).
+   Use folders that already exist. If `id` doesn't show `uid=1000` and `gid=1000`, change
+   the `user:` line to your numbers; that user must be able to write to the folders.
 3. Start it:
    ```sh
    docker compose up -d
